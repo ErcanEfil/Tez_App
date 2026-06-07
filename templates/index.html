@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Maç Sonucu Tahmin Motoru</title>
+<style>
+:root{
+  --bg:#080c14;--surf:#0e1525;--surf2:#141e35;--brd:#1e2d4a;
+  --home:#3b82f6;--home-d:#1d4ed8;--home-bg:#0d1e3a;
+  --away:#ef4444;--away-d:#b91c1c;--away-bg:#2a0d0d;
+  --draw:#f59e0b;--draw-bg:#2a1d00;
+  --text:#e2e8f0;--muted:#64748b;--accent:#38bdf8;
+  --green:#22c55e;--r:10px;
+  --font:'Inter',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;min-height:100vh}
+
+/* ── header ── */
+header{background:linear-gradient(135deg,#0e1525,#0a1628);border-bottom:1px solid var(--brd);
+  padding:18px 28px;display:flex;align-items:center;gap:14px}
+.logo{width:42px;height:42px;background:linear-gradient(135deg,var(--home),var(--accent));
+  border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:20px}
+header h1{font-size:19px;font-weight:700}
+header p{color:var(--muted);font-size:11px;margin-top:2px}
+
+/* ── layout ── */
+main{max-width:1080px;margin:0 auto;padding:24px 16px 72px}
+
+/* ── card ── */
+.card{background:var(--surf);border:1px solid var(--brd);border-radius:var(--r);margin-bottom:12px;overflow:hidden}
+.card-hd{padding:13px 18px;display:flex;align-items:center;justify-content:space-between;
+  cursor:pointer;user-select:none;transition:background .15s}
+.card-hd:hover{background:var(--surf2)}
+.card-hd .ttl{display:flex;align-items:center;gap:9px;font-weight:600;font-size:12px;
+  letter-spacing:.5px;text-transform:uppercase;color:var(--accent)}
+.card-hd .arr{color:var(--muted);font-size:11px;transition:transform .25s}
+.card-hd.open .arr{transform:rotate(180deg)}
+.card-bd{padding:18px;border-top:1px solid var(--brd);display:none}
+.card-bd.open{display:block}
+.always .card-hd{cursor:default}
+.always .card-hd:hover{background:var(--surf)}
+.always .card-bd{display:block}
+
+/* ── team badges ── */
+.team-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:16px}
+.badge{text-align:center;padding:9px 6px;border-radius:7px;font-size:12px;
+  font-weight:700;letter-spacing:.4px;text-transform:uppercase}
+.badge.h{background:var(--home-bg);color:var(--home);border:1px solid rgba(59,130,246,.4)}
+.badge.a{background:var(--away-bg);color:var(--away);border:1px solid rgba(239,68,68,.35)}
+
+/* ── form grid ── */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.g4{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:8px}
+@media(max-width:600px){.g2,.g3,.g4{grid-template-columns:1fr}}
+.mb{margin-bottom:12px}
+.mt{margin-top:14px}
+.divlbl{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;
+  letter-spacing:.5px;margin-bottom:8px}
+
+/* ── field ── */
+.field{display:flex;flex-direction:column;gap:4px}
+label{font-size:11px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.3px}
+input[type=number],select{
+  background:var(--surf2);border:1px solid var(--brd);color:var(--text);
+  border-radius:7px;padding:9px 10px;font-size:14px;font-family:var(--font);
+  width:100%;transition:border-color .15s,box-shadow .15s;
+  -moz-appearance:textfield;appearance:textfield}
+input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
+input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(56,189,248,.12)}
+.h-inp input,.h-inp select{border-color:rgba(59,130,246,.3)}
+.h-inp input:focus,.h-inp select:focus{border-color:var(--home);box-shadow:0 0 0 3px rgba(59,130,246,.12)}
+.a-inp input,.a-inp select{border-color:rgba(239,68,68,.25)}
+.a-inp input:focus,.a-inp select:focus{border-color:var(--away);box-shadow:0 0 0 3px rgba(239,68,68,.1)}
+
+/* ── match table ── */
+.mtbl{width:100%;border-collapse:collapse}
+.mtbl th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;
+  padding:0 6px 6px;font-weight:600;text-align:center}
+.mtbl th:first-child{text-align:left}
+.mtbl td{padding:4px 4px}
+.match-badge{
+  display:inline-block;width:22px;height:22px;border-radius:4px;
+  font-size:10px;font-weight:700;text-align:center;line-height:22px;
+  margin-right:4px;flex-shrink:0}
+.match-badge.new{background:rgba(56,189,248,.12);color:var(--accent);
+  font-size:9px;border:1px solid rgba(56,189,248,.2)}
+.match-badge.old{background:rgba(100,116,139,.1);color:var(--muted);
+  font-size:9px;border:1px solid rgba(100,116,139,.2)}
+.mtbl td select{padding:7px 6px;font-size:13px}
+.mtbl td input{padding:7px 8px;font-size:13px;text-align:center}
+.result-select{font-weight:700}
+option[value=G]{color:#22c55e}
+option[value=B]{color:#f59e0b}
+option[value=M]{color:#ef4444}
+
+
+/* ── predict button ── */
+.pred-wrap{text-align:center;margin-top:24px}
+#predBtn{background:linear-gradient(135deg,var(--home-d),var(--home));color:#fff;
+  border:none;border-radius:12px;padding:15px 52px;font-size:17px;font-weight:700;
+  cursor:pointer;transition:transform .15s,box-shadow .2s,opacity .15s;
+  box-shadow:0 4px 20px rgba(59,130,246,.3)}
+#predBtn:hover{transform:translateY(-2px);box-shadow:0 8px 28px rgba(59,130,246,.45)}
+#predBtn:active{transform:translateY(0)}
+#predBtn:disabled{opacity:.6;cursor:not-allowed;transform:none}
+
+/* ── result ── */
+#result{margin-top:26px;display:none}
+#result.vis{display:block}
+.res-card{background:var(--surf);border:1px solid var(--brd);border-radius:var(--r);padding:26px 26px 22px}
+.res-ttl{text-align:center;font-size:11px;font-weight:600;color:var(--muted);
+  text-transform:uppercase;letter-spacing:.8px;margin-bottom:20px}
+
+/* probability rows */
+.p-row{display:grid;grid-template-columns:140px 1fr 64px;align-items:center;gap:14px;margin-bottom:14px}
+.p-lbl{font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.p-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.p-bg{background:var(--surf2);border-radius:99px;height:10px;overflow:hidden}
+.p-bar{height:100%;border-radius:99px;width:0%;transition:width .9s cubic-bezier(.22,1,.36,1)}
+.p-bar.h{background:linear-gradient(90deg,var(--home-d),#60a5fa)}
+.p-bar.d{background:linear-gradient(90deg,#d97706,#fbbf24)}
+.p-bar.a{background:linear-gradient(90deg,var(--away-d),#f87171)}
+.p-pct{font-size:17px;font-weight:700;text-align:right}
+.p-pct.h{color:var(--home)}.p-pct.d{color:var(--draw)}.p-pct.a{color:var(--away)}
+
+.winner{text-align:center;margin-top:18px;padding:11px;border-radius:8px;
+  font-size:14px;font-weight:600}
+.winner.H{background:var(--home-bg);color:var(--home);border:1px solid rgba(59,130,246,.35)}
+.winner.D{background:var(--draw-bg);color:var(--draw);border:1px solid rgba(245,158,11,.35)}
+.winner.A{background:var(--away-bg);color:var(--away);border:1px solid rgba(239,68,68,.3)}
+
+/* ── insights ── */
+.ins-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:20px}
+@media(max-width:540px){.ins-grid{grid-template-columns:1fr}}
+.ins-card{background:var(--surf2);border:1px solid var(--brd);border-radius:8px;padding:14px 16px}
+.ins-hd{font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;
+  letter-spacing:.5px;margin-bottom:8px}
+.ins-val{font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px}
+.ins-bar-row{display:flex;align-items:center;gap:6px;margin-top:8px}
+.ins-left{font-size:11px;color:var(--home);font-weight:600;white-space:nowrap;min-width:28px;text-align:right}
+.ins-right{font-size:11px;color:var(--away);font-weight:600;white-space:nowrap;min-width:28px}
+.ins-bg{flex:1;height:6px;background:transparent;border-radius:99px;overflow:hidden;display:flex;gap:2px}
+.ins-fill-h{height:100%;background:var(--home);transition:width .8s cubic-bezier(.22,1,.36,1);flex-shrink:0;border-radius:99px 0 0 99px}
+.ins-fill-a{height:100%;background:var(--away);transition:width .8s cubic-bezier(.22,1,.36,1);flex-shrink:0;border-radius:0 99px 99px 0}
+.adv-tag{font-size:11px;padding:2px 7px;border-radius:4px;font-weight:600;margin-left:6px}
+.adv-h{background:rgba(59,130,246,.15);color:var(--home)}
+.adv-a{background:rgba(239,68,68,.12);color:var(--away)}
+.adv-e{background:rgba(100,116,139,.1);color:var(--muted)}
+
+/* ── error ── */
+.err{background:#2a0d0d;border:1px solid var(--away-d);color:#f87171;
+  border-radius:8px;padding:11px 15px;font-size:13px;margin-top:12px;display:none}
+
+/* ── spinner ── */
+.sp{display:inline-block;width:16px;height:16px;border:2.5px solid rgba(255,255,255,.2);
+  border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:8px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── tooltip ── */
+[tip]{position:relative;cursor:help}
+[tip]::after{content:attr(tip);position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);
+  background:#1e293b;color:var(--text);font-size:11px;padding:5px 9px;border-radius:5px;
+  white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s;z-index:20;
+  border:1px solid var(--brd)}
+[tip]:hover::after{opacity:1}
+
+/* ── record dots ── */
+.rec-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:2px;vertical-align:middle}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">⚽</div>
+  <div>
+    <h1>Maç Sonucu Tahmin Motoru</h1>
+    <p>ITU · ML &amp; Sport Analytics Tezi · Efil &amp; Keleş, 2026</p>
+  </div>
+</header>
+
+<main>
+
+<!-- ═══════ 1. MAÇ BİLGİLERİ ═══════ -->
+<div class="card always">
+  <div class="card-hd"><div class="ttl"><span>🏟️</span>Maç Bilgileri</div></div>
+  <div class="card-bd open">
+    <div class="g2 mb">
+      <div class="field h-inp">
+        <label tip="Ev sahibi takımın tam adı (ör. Arsenal, Galatasaray)">Ev Sahibi Takım</label>
+        <input type="text" id="home_team" placeholder="ör. Arsenal" style="background:var(--surf2);border:1px solid rgba(59,130,246,.3);color:var(--text);border-radius:7px;padding:9px 10px;font-size:14px;font-family:var(--font);width:100%">
+      </div>
+      <div class="field a-inp">
+        <label tip="Deplasman takımının tam adı (ör. Tottenham, Fenerbahçe)">Deplasman Takım</label>
+        <input type="text" id="away_team" placeholder="ör. Tottenham" style="background:var(--surf2);border:1px solid rgba(239,68,68,.25);color:var(--text);border-radius:7px;padding:9px 10px;font-size:14px;font-family:var(--font);width:100%">
+      </div>
+    </div>
+    <div class="g3">
+      <div class="field">
+        <label>Lig</label>
+        <select id="league">
+          <option value="premier_league">Premier League (İngiltere)</option>
+          <option value="laliga">La Liga (İspanya)</option>
+          <option value="bundesliga">Bundesliga (Almanya)</option>
+          <option value="serie_a">Serie A (İtalya)</option>
+          <option value="ligue_1">Ligue 1 (Fransa)</option>
+          <option value="eredivisie">Eredivisie (Hollanda)</option>
+          <option value="super_lig">Süper Lig (Türkiye)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label tip="Sezonun kaçıncı haftası (1–38)">Hafta</label>
+        <input type="number" id="matchday" value="19" min="1" max="38">
+      </div>
+      <div class="field">
+        <label tip="Sezon başlangıç yılı (ör. 2024)">Sezon Yılı</label>
+        <input type="number" id="season" value="2024" min="2018" max="2026">
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════ 2. ELO & KADRO ═══════ -->
+<div class="card always">
+  <div class="card-hd"><div class="ttl"><span>💰</span>ELO &amp; Kadro Değeri</div></div>
+  <div class="card-bd open">
+    <div class="team-row mb">
+      <div class="badge h">🏠 Ev Sahibi</div>
+      <div class="badge a">✈️ Deplasman</div>
+    </div>
+    <div class="divlbl">ELO Derecelendirmesi <span style="color:var(--muted);font-weight:400">(yeni takım = 1500)</span></div>
+    <div class="g2 mb">
+      <div class="field h-inp">
+        <label tip="Maç öncesi ELO puanı — güçlü takım 1600–1800, zayıf 1300–1450">Ev ELO</label>
+        <input type="number" id="home_elo" value="1500" step="1">
+      </div>
+      <div class="field a-inp">
+        <label>Deplasman ELO</label>
+        <input type="number" id="away_elo" value="1500" step="1">
+      </div>
+    </div>
+    <div style="background:rgba(56,189,248,.06);border:1px solid rgba(56,189,248,.15);border-radius:7px;padding:10px 13px;font-size:12px;color:var(--muted);margin-bottom:4px">
+      💡 ELO puanını <a href="https://clubelo.com" target="_blank" style="color:var(--accent);text-decoration:none;font-weight:600">clubelo.com</a>'dan bulabilirsiniz.
+      Takım adını aratıp güncel puanı kullanın. Tipik aralık: zayıf 1300–1450 · orta 1500–1600 · güçlü 1650–1800.
+    </div>
+    <div class="divlbl mt">Başlangıç 11 Piyasa Değeri (€)</div>
+    <div class="g2 mb">
+      <div class="field h-inp">
+        <label tip="İlk 11'in toplam transfermarkt değeri">Ev Kadro Değeri (€)</label>
+        <input type="number" id="home_xi" value="72000000" step="1000000">
+      </div>
+      <div class="field a-inp">
+        <label>Dep. Kadro Değeri (€)</label>
+        <input type="number" id="away_xi" value="71000000" step="1000000">
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════ 3. SON 5 MAÇ ═══════ -->
+<div class="card always">
+  <div class="card-hd"><div class="ttl"><span>📈</span>Son 5 Maç Sonuçları</div></div>
+  <div class="card-bd open">
+    <p style="font-size:12px;color:var(--muted);margin-bottom:14px">
+      En yeniden eskiye doğru girin. Puan ortalamaları ve form istatistikleri otomatik hesaplanır.
+    </p>
+    <div class="g2" style="gap:20px">
+
+      <!-- Home -->
+      <div>
+        <div class="divlbl" style="color:var(--home)">🏠 Ev Sahibi</div>
+        <table class="mtbl">
+          <thead><tr>
+            <th>Maç</th><th>Sonuç</th><th>Attığı</th><th>Yendiği</th>
+          </tr></thead>
+          <tbody id="hmtbl"></tbody>
+        </table>
+        <div class="g2 mt">
+          <div class="field h-inp">
+            <label tip="Son maçtan bu yana gün sayısı">Dinlenme (gün)</label>
+            <input type="number" id="home_rest" value="7" min="2" max="30">
+          </div>
+        </div>
+      </div>
+
+      <!-- Away -->
+      <div>
+        <div class="divlbl" style="color:var(--away)">✈️ Deplasman</div>
+        <table class="mtbl">
+          <thead><tr>
+            <th>Maç</th><th>Sonuç</th><th>Attığı</th><th>Yendiği</th>
+          </tr></thead>
+          <tbody id="amtbl"></tbody>
+        </table>
+        <div class="g2 mt">
+          <div class="field a-inp">
+            <label>Dinlenme (gün)</label>
+            <input type="number" id="away_rest" value="7" min="2" max="30">
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ═══════ 4. VENUE FORM (collapsible) ═══════ -->
+<div class="card">
+  <div class="card-hd" onclick="tog(this)">
+    <div class="ttl"><span>🏠</span>Venue-Split Form — Son 5 Ev / Dep. Maçı</div>
+    <span class="arr">▼</span>
+  </div>
+  <div class="card-bd">
+    <p style="font-size:12px;color:var(--muted);margin-bottom:14px">
+      Ev sahibi için sadece <b>ev maçları</b>, deplasman için sadece <b>deplasman maçları</b>. EMA5 otomatik hesaplanır (eğitimle tutarlı).
+    </p>
+    <div class="g2" style="gap:20px">
+
+      <!-- Home venue -->
+      <div>
+        <div class="divlbl" style="color:var(--home)">Ev Sahibi — Son 5 Ev Maçı</div>
+        <table class="mtbl">
+          <thead><tr>
+            <th>Maç</th><th>Sonuç</th><th>Attığı</th><th>Yendiği</th>
+          </tr></thead>
+          <tbody id="hvtbl"></tbody>
+        </table>
+      </div>
+
+      <!-- Away venue -->
+      <div>
+        <div class="divlbl" style="color:var(--away)">Deplasman — Son 5 Dep. Maçı</div>
+        <table class="mtbl">
+          <thead><tr>
+            <th>Maç</th><th>Sonuç</th><th>Attığı</th><th>Yendiği</th>
+          </tr></thead>
+          <tbody id="avtbl"></tbody>
+        </table>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ═══════ 5. H2H (collapsible) ═══════ -->
+<div class="card">
+  <div class="card-hd" onclick="tog(this)">
+    <div class="ttl"><span>⚔️</span>Geçmiş Karşılaşmalar (H2H)</div>
+    <span class="arr">▼</span>
+  </div>
+  <div class="card-bd">
+    <p style="font-size:12px;color:var(--muted);margin-bottom:14px">
+      Son 5 karşılaşmadaki sonuçları girin. Oranlar ve avantaj indeksi otomatik hesaplanır.
+    </p>
+    <div class="g4">
+      <div class="field">
+        <label tip="Son 5 H2H'da ev sahibi kaç kez kazandı">Ev Galibiyeti</label>
+        <input type="number" id="h2h_hw" value="2" min="0" max="5">
+      </div>
+      <div class="field">
+        <label>Beraberlik</label>
+        <input type="number" id="h2h_d" value="1" min="0" max="5">
+      </div>
+      <div class="field">
+        <label tip="Son 5 H2H'da deplasman kaç kez kazandı">Dep. Galibiyeti</label>
+        <input type="number" id="h2h_aw" value="2" min="0" max="5">
+      </div>
+      <div class="field">
+        <label tip="Son 5 maçta toplam atılan gol sayısı">Toplam Gol</label>
+        <input type="number" id="h2h_goals" value="13" min="0">
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════ 6. LİG TABLOSU (collapsible) ═══════ -->
+<div class="card">
+  <div class="card-hd" onclick="tog(this)">
+    <div class="ttl"><span>📊</span>Lig Tablosu Durumu</div>
+    <span class="arr">▼</span>
+  </div>
+  <div class="card-bd">
+    <div class="team-row mb">
+      <div class="badge h">🏠 Ev Sahibi</div>
+      <div class="badge a">✈️ Deplasman</div>
+    </div>
+    <div class="g2 mb">
+      <div class="field h-inp">
+        <label tip="Ligdeki sıralama (1 = lider)">Ev Sıralaması</label>
+        <input type="number" id="home_pos" value="10" min="1" max="21">
+      </div>
+      <div class="field a-inp">
+        <label>Dep. Sıralaması</label>
+        <input type="number" id="away_pos" value="10" min="1" max="21">
+      </div>
+    </div>
+    <div class="divlbl">Liderden Puan Farkı <span style="font-weight:400">(negatif = geride)</span></div>
+    <div class="g2 mb">
+      <div class="field h-inp"><label>Ev</label><input type="number" id="h_g1st" value="-22" step="1"></div>
+      <div class="field a-inp"><label>Dep.</label><input type="number" id="a_g1st" value="-22" step="1"></div>
+    </div>
+    <div class="divlbl">İlk 4 / Şampiyonlar Ligi Farkı</div>
+    <div class="g2 mb">
+      <div class="field h-inp"><label>Ev</label><input type="number" id="h_gtop4" value="-9" step="1"></div>
+      <div class="field a-inp"><label>Dep.</label><input type="number" id="a_gtop4" value="-9" step="1"></div>
+    </div>
+    <div class="divlbl">Küme Düşme Hattından Fark <span style="font-weight:400">(pozitif = güvende)</span></div>
+    <div class="g2">
+      <div class="field h-inp"><label>Ev</label><input type="number" id="h_grel" value="7" step="1"></div>
+      <div class="field a-inp"><label>Dep.</label><input type="number" id="a_grel" value="7" step="1"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════ 7. BAHIS ORANLARI ═══════ -->
+<div class="card">
+  <div class="card-hd" onclick="tog(this)">
+    <div class="ttl"><span>📉</span>Bet365 Bahis Oranları (Opsiyonel)</div>
+    <span class="arr">▼</span>
+  </div>
+  <div class="card-bd">
+    <p style="font-size:12px;color:var(--muted);margin-bottom:14px">
+      Maç öncesi Bet365 ondalık oranlarını girin. Piyasa olasılıkları ve overround otomatik hesaplanır.
+      <b style="color:var(--accent)">Oranları bet365.com veya oddschecker.com'dan bulabilirsiniz.</b>
+    </p>
+    <div class="g3">
+      <div class="field h-inp">
+        <label tip="Bet365 ondalık oranı — Ev Galibiyeti (ör. 2.10)">Ev Galibiyeti Oranı</label>
+        <input type="number" id="b365h" value="2.10" step="0.01" min="1.01">
+      </div>
+      <div class="field">
+        <label tip="Bet365 ondalık oranı — Beraberlik (ör. 3.40)">Beraberlik Oranı</label>
+        <input type="number" id="b365d" value="3.40" step="0.01" min="1.01">
+      </div>
+      <div class="field a-inp">
+        <label tip="Bet365 ondalık oranı — Deplasman Galibiyeti (ör. 3.50)">Dep. Galibiyeti Oranı</label>
+        <input type="number" id="b365a" value="3.50" step="0.01" min="1.01">
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════ PREDICT ═══════ -->
+<div class="pred-wrap">
+  <button id="predBtn" onclick="predict()">Tahmin Et</button>
+</div>
+
+<div class="err" id="errBox"></div>
+
+<!-- ═══════ RESULT ═══════ -->
+<div id="result">
+  <div class="res-card">
+    <div class="res-ttl">Olasılık Tahminleri</div>
+
+    <div class="p-row">
+      <div class="p-lbl"><span class="p-dot" style="background:var(--home)"></span>Ev Galibiyeti</div>
+      <div class="p-bg"><div class="p-bar h" id="bH"></div></div>
+      <div class="p-pct h" id="pH">—</div>
+    </div>
+    <div class="p-row">
+      <div class="p-lbl"><span class="p-dot" style="background:var(--draw)"></span>Beraberlik</div>
+      <div class="p-bg"><div class="p-bar d" id="bD"></div></div>
+      <div class="p-pct d" id="pD">—</div>
+    </div>
+    <div class="p-row">
+      <div class="p-lbl"><span class="p-dot" style="background:var(--away)"></span>Dep. Galibiyeti</div>
+      <div class="p-bg"><div class="p-bar a" id="bA"></div></div>
+      <div class="p-pct a" id="pA">—</div>
+    </div>
+
+    <div class="winner" id="winner"></div>
+
+    <!-- Insights -->
+    <div style="margin-top:22px;margin-bottom:8px;font-size:11px;font-weight:600;
+      color:var(--muted);text-transform:uppercase;letter-spacing:.6px">Tahmin Analizi</div>
+    <div class="ins-grid" id="insGrid"></div>
+
+  </div>
+</div>
+
+</main>
+
+<script>
+/* ── Build match row tables ── */
+function buildMatchTable(tbodyId, prefix, color) {
+  const tbody = document.getElementById(tbodyId);
+  const labels = ['1 (En Yeni)','2','3','4','5 (En Eski)'];
+  labels.forEach((lbl, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><span class="match-badge ${i<2?'new':'old'}">${lbl.split(' ')[0]}</span>
+          <span style="font-size:10px;color:var(--muted)">${i===0?' yeni':i===4?' eski':''}</span></td>
+      <td>
+        <select class="result-select" id="${prefix}_r${i}" style="border-color:${color}40">
+          <option value="G" style="color:#22c55e">⬤ Galibiyet</option>
+          <option value="B" style="color:#f59e0b">⬤ Beraberlik</option>
+          <option value="M" style="color:#ef4444" ${i>2?'selected':''}>⬤ Mağlubiyet</option>
+        </select>
+      </td>
+      <td><input type="number" id="${prefix}_gf${i}" value="${i<3?2:1}" min="0" max="15"
+          style="text-align:center;border-color:${color}30"></td>
+      <td><input type="number" id="${prefix}_ga${i}" value="${i<3?1:2}" min="0" max="15"
+          style="text-align:center;border-color:${color}30"></td>`;
+    tbody.appendChild(tr);
+  });
+}
+buildMatchTable('hmtbl','hm','#3b82f6');
+buildMatchTable('amtbl','am','#ef4444');
+buildMatchTable('hvtbl','hv','#3b82f6');
+buildMatchTable('avtbl','av','#ef4444');
+
+/* Defaults: overall form */
+['hm_r0','hm_r1'].forEach(id => document.getElementById(id).value = 'G');
+document.getElementById('hm_r2').value = 'B';
+['am_r0','am_r3','am_r4'].forEach(id => document.getElementById(id).value = 'M');
+document.getElementById('am_r1').value = 'B';
+document.getElementById('am_r2').value = 'G';
+
+/* Defaults: home venue — 2G 1B 2M */
+['hv_r0','hv_r1'].forEach(id => document.getElementById(id).value = 'G');
+document.getElementById('hv_r2').value = 'B';
+/* hv_r3, hv_r4 already default to M */
+
+/* Defaults: away venue — 1G 1B 3M */
+document.getElementById('av_r0').value = 'M';
+document.getElementById('av_r1').value = 'B';
+document.getElementById('av_r2').value = 'G';
+/* av_r3, av_r4 already default to M */
+
+/* ── Accordion toggle ── */
+function tog(hd) {
+  hd.classList.toggle('open');
+  hd.nextElementSibling.classList.toggle('open');
+}
+
+/* ── Collect match rows ── */
+function getMatches(prefix) {
+  const arr = [];
+  for (let i = 0; i < 5; i++) {
+    arr.push({
+      result: document.getElementById(`${prefix}_r${i}`).value,
+      gf:     parseFloat(document.getElementById(`${prefix}_gf${i}`).value) || 0,
+      ga:     parseFloat(document.getElementById(`${prefix}_ga${i}`).value) || 0,
+    });
+  }
+  return arr;
+}
+
+/* ── Main predict ── */
+async function predict() {
+  const btn = document.getElementById('predBtn');
+  const err = document.getElementById('errBox');
+  err.style.display = 'none';
+
+  const payload = {
+    league:        document.getElementById('league').value,
+    home_team:     document.getElementById('home_team').value.trim(),
+    away_team:     document.getElementById('away_team').value.trim(),
+    matchday:      parseFloat(document.getElementById('matchday').value),
+    season_id_num: parseFloat(document.getElementById('season').value),
+    home_elo:      parseFloat(document.getElementById('home_elo').value),
+    away_elo:      parseFloat(document.getElementById('away_elo').value),
+    home_xi_eur:   parseFloat(document.getElementById('home_xi').value),
+    away_xi_eur:   parseFloat(document.getElementById('away_xi').value),
+    home_rest_days: parseFloat(document.getElementById('home_rest').value),
+    away_rest_days: parseFloat(document.getElementById('away_rest').value),
+    home_matches:         getMatches('hm'),
+    away_matches:         getMatches('am'),
+    home_venue_matches:   getMatches('hv'),
+    away_venue_matches:   getMatches('av'),
+    h2h: {
+      hw:    parseInt(document.getElementById('h2h_hw').value)    || 0,
+      d:     parseInt(document.getElementById('h2h_d').value)     || 0,
+      aw:    parseInt(document.getElementById('h2h_aw').value)    || 0,
+      goals: parseFloat(document.getElementById('h2h_goals').value) || 0,
+    },
+    home_position:   parseFloat(document.getElementById('home_pos').value),
+    away_position:   parseFloat(document.getElementById('away_pos').value),
+    home_pts_gap_1st:  parseFloat(document.getElementById('h_g1st').value),
+    away_pts_gap_1st:  parseFloat(document.getElementById('a_g1st').value),
+    home_pts_gap_top4: parseFloat(document.getElementById('h_gtop4').value),
+    away_pts_gap_top4: parseFloat(document.getElementById('a_gtop4').value),
+    home_pts_gap_rel:  parseFloat(document.getElementById('h_grel').value),
+    away_pts_gap_rel:  parseFloat(document.getElementById('a_grel').value),
+    b365h: parseFloat(document.getElementById('b365h').value) || 0,
+    b365d: parseFloat(document.getElementById('b365d').value) || 0,
+    b365a: parseFloat(document.getElementById('b365a').value) || 0,
+  };
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="sp"></span>Hesaplanıyor...';
+
+  try {
+    const resp = await fetch('/predict', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (data.error) {
+      err.textContent = 'Hata: ' + data.error;
+      err.style.display = 'block';
+    } else {
+      showResult(data);
+    }
+  } catch(e) {
+    err.textContent = 'Sunucuya bağlanılamadı: ' + e.message;
+    err.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = 'Tahmin Et';
+  }
+}
+
+/* ── Render result ── */
+function showResult(data) {
+  const panel = document.getElementById('result');
+  panel.classList.add('vis');
+
+  // Reset bars
+  ['bH','bD','bA'].forEach(id => document.getElementById(id).style.width = '0%');
+
+  document.getElementById('pH').textContent = data.home_win.toFixed(1) + '%';
+  document.getElementById('pD').textContent = data.draw.toFixed(1) + '%';
+  document.getElementById('pA').textContent = data.away_win.toFixed(1) + '%';
+
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    document.getElementById('bH').style.width = data.home_win + '%';
+    document.getElementById('bD').style.width = data.draw + '%';
+    document.getElementById('bA').style.width = data.away_win + '%';
+  }));
+
+  const labels = {H:'🏠 Ev Galibiyeti Bekleniyor', D:'🤝 Beraberlik Bekleniyor', A:'✈️ Deplasman Galibiyeti Bekleniyor'};
+  const w = document.getElementById('winner');
+  w.textContent = labels[data.prediction] || '';
+  w.className = 'winner ' + data.prediction;
+
+  renderInsights(data.insights);
+  panel.scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+/* ── Render insight cards ── */
+function renderInsights(ins) {
+  const grid = document.getElementById('insGrid');
+  grid.innerHTML = '';
+
+  function advLabel(adv) {
+    if (adv === 'home') return `<span class="adv-tag adv-h">Ev Üstün</span>`;
+    if (adv === 'away') return `<span class="adv-tag adv-a">Dep. Üstün</span>`;
+    return `<span class="adv-tag adv-e">Eşit</span>`;
+  }
+
+  function splitBar(homeVal, awayVal) {
+    const hv = Number(homeVal) || 0;
+    const av = Number(awayVal) || 0;
+    const total = hv + av;
+    const hp = total > 0 ? Math.round(hv / total * 100) : 50;
+    const ap = 100 - hp;
+    return `
+      <div class="ins-bar-row">
+        <span class="ins-left">${homeVal}</span>
+        <div class="ins-bg">
+          <div class="ins-fill-h" style="width:${hp}%"></div>
+          <div class="ins-fill-a" style="width:${ap}%"></div>
+        </div>
+        <span class="ins-right">${awayVal}</span>
+      </div>`;
+  }
+
+  const cards = [
+    {
+      icon: '📡', title: 'ELO Derecelendirmesi',
+      body: `
+        <div class="ins-val">Ev: <b>${ins.home_elo}</b> — Dep: <b>${ins.away_elo}</b> ${advLabel(ins.elo_advantage)}</div>
+        ${splitBar(ins.home_elo, ins.away_elo)}
+        <div style="font-size:11px;color:var(--muted);margin-top:6px">Fark: ${ins.elo_diff > 0 ? '+' : ''}${ins.elo_diff} puan</div>`,
+    },
+    {
+      icon: '💰', title: 'Kadro Değeri',
+      body: `
+        <div class="ins-val">Ev: <b>€${ins.home_xi_m}M</b> — Dep: <b>€${ins.away_xi_m}M</b> ${advLabel(ins.squad_advantage)}</div>
+        ${splitBar(ins.home_xi_m, ins.away_xi_m)}
+        <div style="font-size:11px;color:var(--muted);margin-top:6px">Oran: ${ins.xi_ratio}x</div>`,
+    },
+    {
+      icon: '📈', title: 'Genel Form (EMA5)',
+      body: `
+        <div class="ins-val">Ev: <b>${ins.home_pts_ema}</b> puan/maç — Dep: <b>${ins.away_pts_ema}</b> ${advLabel(ins.form_advantage)}</div>
+        ${splitBar(ins.home_pts_ema, ins.away_pts_ema)}
+        <div style="font-size:11px;color:var(--muted);margin-top:6px">
+          Ev: ${ins.home_form_record} &nbsp;|&nbsp; Dep: ${ins.away_form_record}
+        </div>`,
+    },
+    {
+      icon: '🏟️', title: 'Venue-Split Form',
+      body: `
+        <div class="ins-val">Ev (ev maçları): <b>${ins.home_venue_pts}</b> puan/maç ${advLabel(ins.venue_advantage)}</div>
+        ${splitBar(ins.home_venue_pts, ins.away_venue_pts)}
+        <div style="font-size:11px;color:var(--muted);margin-top:6px">Dep (dep. maçları): <b>${ins.away_venue_pts}</b> puan/maç</div>`,
+    },
+    {
+      icon: '⚔️', title: 'H2H Geçmişi',
+      body: `
+        <div class="ins-val">
+          ${ins.h2h_played} karşılaşma ${advLabel(ins.h2h_advantage)}
+        </div>
+        <div class="ins-bar-row" style="margin-top:10px">
+          <span class="ins-left">${ins.h2h_home_win_pct}%</span>
+          <div class="ins-bg" style="gap:2px">
+            <div style="width:${ins.h2h_home_win_pct}%;height:100%;background:var(--home);flex-shrink:0;border-radius:99px 0 0 99px;transition:width .8s cubic-bezier(.22,1,.36,1)"></div>
+            <div style="width:${ins.h2h_draw_pct}%;height:100%;background:var(--draw);flex-shrink:0;transition:width .8s cubic-bezier(.22,1,.36,1)"></div>
+            <div style="flex:1;height:100%;background:var(--away);border-radius:0 99px 99px 0"></div>
+          </div>
+          <span class="ins-right">${ins.h2h_away_win_pct}%</span>
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-top:6px">
+          Ev %${ins.h2h_home_win_pct} &nbsp;·&nbsp; Beraberlik %${ins.h2h_draw_pct} &nbsp;·&nbsp; Dep %${ins.h2h_away_win_pct}
+        </div>`,
+    },
+    {
+      icon: '📊', title: 'Lig Tablosu',
+      body: `
+        <div class="ins-val">
+          Ev: <b>${document.getElementById('home_pos').value}. sıra</b>
+          &nbsp;—&nbsp;
+          Dep: <b>${document.getElementById('away_pos').value}. sıra</b>
+          ${parseInt(document.getElementById('home_pos').value) < parseInt(document.getElementById('away_pos').value)
+            ? '<span class="adv-tag adv-h">Ev Üstün</span>'
+            : parseInt(document.getElementById('home_pos').value) > parseInt(document.getElementById('away_pos').value)
+              ? '<span class="adv-tag adv-a">Dep. Üstün</span>'
+              : '<span class="adv-tag adv-e">Eşit</span>'}
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-top:8px">
+          Ev → Lider: ${document.getElementById('h_g1st').value} &nbsp;·&nbsp;
+          İlk4: ${document.getElementById('h_gtop4').value} &nbsp;·&nbsp;
+          Düşme hattı: +${document.getElementById('h_grel').value}
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px">
+          Dep → Lider: ${document.getElementById('a_g1st').value} &nbsp;·&nbsp;
+          İlk4: ${document.getElementById('a_gtop4').value} &nbsp;·&nbsp;
+          Düşme hattı: +${document.getElementById('a_grel').value}
+        </div>`,
+    },
+  ];
+
+  cards.forEach(c => {
+    const div = document.createElement('div');
+    div.className = 'ins-card';
+    div.innerHTML = `<div class="ins-hd"><span>${c.icon}</span> ${c.title}</div>${c.body}`;
+    grid.appendChild(div);
+  });
+}
+</script>
+</body>
+</html>
